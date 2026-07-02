@@ -1,0 +1,1184 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>DICE FANTASY RPG</title>
+
+    <link rel="manifest" href="manifest.json">
+    <script>
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('sw.js')
+            .then(() => console.log('RPG Service Worker Registered'))
+            .catch((err) => console.log('Service Worker Failed', err));
+        }
+    </script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Zen+Kaku+Gothic+New:wght@400;700;900&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Zen Kaku Gothic New', sans-serif;
+            background-color: #0d0f14;
+            background-image: radial-gradient(#1a1f2c 1px, transparent 1px);
+            background-size: 24px 24px;
+            color: #e2e8f0;
+            overflow-x: hidden;
+        }
+        .rpg-title {
+            font-family: 'Cinzel', serif;
+            letter-spacing: 0.1em;
+        }
+        .gold-border {
+            border: 2px solid #c5a880;
+            box-shadow: 0 0 15px rgba(197, 168, 128, 0.2);
+        }
+        .gold-glow:hover {
+            box-shadow: 0 0 20px rgba(197, 168, 128, 0.6);
+            border-color: #ffd8a8;
+        }
+        /* Custom scrollbar for Battle Logs */
+        .custom-scroll::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: #11141a;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: #3b4252;
+            border-radius: 3px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb:hover {
+            background: #c5a880;
+        }
+        /* Dice Roll Animation */
+        @keyframes dice-shake {
+            0% { transform: rotate(0deg) scale(1); }
+            20% { transform: rotate(-15deg) scale(1.1); }
+            40% { transform: rotate(15deg) scale(0.9); }
+            60% { transform: rotate(-10deg) scale(1.1); }
+            80% { transform: rotate(10deg) scale(0.95); }
+            100% { transform: rotate(0deg) scale(1); }
+        }
+        .dice-rolling {
+            animation: dice-shake 0.1s infinite;
+        }
+        /* Page transition opacity fade-in */
+        .fade-in {
+            animation: fadeIn 0.4s ease-out forwards;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* SCREEN SHAKE ANIMATION */
+        @keyframes shake {
+            0%, 100% { transform: translate(0, 0) rotate(0deg); }
+            10% { transform: translate(-4px, 3px) rotate(-1deg); }
+            20% { transform: translate(3px, -2px) rotate(1deg); }
+            30% { transform: translate(-3px, -1px) rotate(-1deg); }
+            40% { transform: translate(2px, 3px) rotate(0deg); }
+            50% { transform: translate(-2px, -3px) rotate(1deg); }
+            65% { transform: translate(3px, 2px) rotate(-1deg); }
+            80% { transform: translate(-2px, 2px) rotate(0deg); }
+        }
+        .shake-active {
+            animation: shake 0.35s ease-in-out;
+        }
+
+        /* DAMAGE POPUP ANIMATION */
+        @keyframes damage-pop {
+            0% {
+                opacity: 0;
+                transform: translateY(20px) scale(0.5);
+            }
+            15% {
+                opacity: 1;
+                transform: translateY(-10px) scale(1.2);
+            }
+            30% {
+                transform: translateY(-20px) scale(1);
+            }
+            80% {
+                opacity: 1;
+            }
+            100% {
+                opacity: 0;
+                transform: translateY(-40px) scale(0.8);
+            }
+        }
+        .damage-popup {
+            animation: damage-pop 1.2s ease-out forwards;
+            text-shadow: 0 4px 10px rgba(0, 0, 0, 0.9);
+        }
+
+        /* LEVEL UP EFFECT */
+        @keyframes levelup-glow {
+            0%, 100% { text-shadow: 0 0 5px #fff, 0 0 10px #ffd700, 0 0 20px #ff8c00; }
+            50% { text-shadow: 0 0 15px #fff, 0 0 30px #ffd700, 0 0 50px #ff8c00; }
+        }
+        .levelup-text {
+            animation: levelup-glow 1s infinite;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4 relative">
+
+    <!-- MUTE CONTROL (Top Right) -->
+    <button onclick="toggleMute()" id="btn-mute" class="absolute top-4 right-4 z-50 bg-[#1b212f] border border-gray-700 hover:border-[#c5a880] text-[#e2e8f0] p-3 rounded-full shadow-lg transition duration-200">
+        <i id="mute-icon" class="fa-solid fa-volume-high text-lg"></i>
+    </button>
+
+    <!-- GAME CONTAINER -->
+    <div id="game-container" class="w-full max-w-4xl bg-[#141822] rounded-2xl border-4 border-[#1f2636] p-6 shadow-2xl relative overflow-hidden">
+        
+        <!-- BG Accent light -->
+        <div class="absolute -top-40 -left-40 w-80 h-80 bg-blue-900/10 rounded-full blur-3xl pointer-events-none"></div>
+        <div class="absolute -bottom-40 -right-40 w-80 h-80 bg-amber-900/10 rounded-full blur-3xl pointer-events-none"></div>
+
+        <!-- ==================== STAMP OVERLAY (WIN/LOSE ANNOUNCEMENTS) ==================== -->
+        <div id="combat-overlay" class="absolute inset-0 bg-black/75 z-40 flex flex-col items-center justify-center hidden pointer-events-auto">
+            <div class="text-center scale-90 transition-transform duration-500" id="overlay-content">
+                <h2 id="overlay-title" class="text-7xl md:text-9xl font-black tracking-widest mb-4">WIN</h2>
+                <p id="overlay-subtitle" class="text-xl md:text-2xl text-gray-300 font-bold mb-6">敵を完全に制圧した！</p>
+                <div id="levelup-notice" class="hidden mb-6 text-[#ffd700] text-2xl font-black levelup-text">
+                    <i class="fa-solid fa-circle-chevron-up mr-2"></i>LEVEL UP!
+                </div>
+                <button id="overlay-btn" onclick="closeOverlayAndProceed()" class="gold-border text-[#141822] bg-gradient-to-r from-[#ffd8a8] via-[#e5c597] to-[#c5a880] font-black text-xl px-10 py-3 rounded-full shadow-lg transition duration-200 transform hover:scale-105 active:scale-95">
+                    次に進む
+                </button>
+            </div>
+        </div>
+
+        <!-- ==================== 1. TITLE / START SCREEN ==================== -->
+        <div id="screen-start" class="text-center py-12 fade-in">
+            <h1 class="text-5xl md:text-6xl font-black rpg-title text-transparent bg-clip-text bg-gradient-to-r from-[#e5c597] via-[#ffd8a8] to-[#c5a880] mb-4">
+                DICE FANTASY RPG
+            </h1>
+            <p class="text-gray-400 text-lg mb-10">運命を握るダイス。ターン制ファンタジーバトルへ挑め！</p>
+            
+            <div class="max-w-md mx-auto bg-[#1b212f] rounded-xl p-6 border border-gray-700/50 mb-10 text-left text-sm text-gray-300 leading-relaxed space-y-2">
+                <p class="font-bold text-center text-[#e5c597] text-base mb-2">⚔️ ゲームのルール ⚔️</p>
+                <p>・<b>4人の勇者</b>から1人を選んで<b>5人の強敵</b>を順に撃破します。</p>
+                <p>・バトル開始時に<b>「俊敏力(AGI)」</b>の高い方が先攻になります。</p>
+                <p>・ダメージ ＝ <b>(サイコロの目 ＋ 筋力) － 相手の防御力</b>（最低1ダメージ保証）。</p>
+                <p>・<b>「必殺技」</b>と<b>「回復薬」</b>は1回のバトルにつき<b>1度きり</b>使えます。</p>
+                <p class="text-amber-400 font-bold">・【A案】勝利すると経験値を得てレベルアップ！ステータスが育ちます。</p>
+                <p class="text-[#ff7675] font-bold">・【C案】ダイス「6」は攻撃力×6の致命打(クリティカル)！「1」は自爆ファンブル！</p>
+            </div>
+
+            <button onclick="changeScreen('screen-select')" class="gold-border text-[#141822] bg-gradient-to-r from-[#ffd8a8] via-[#e5c597] to-[#c5a880] font-black text-xl px-12 py-4 rounded-full shadow-lg transition duration-300 transform hover:scale-105 active:scale-95 gold-glow">
+                冒険を始める
+            </button>
+        </div>
+
+        <!-- ==================== 2. CHARACTER SELECT SCREEN ==================== -->
+        <div id="screen-select" class="hidden fade-in">
+            <h2 class="text-3xl font-black text-center text-[#e5c597] mb-6">勇者選択</h2>
+            
+            <!-- Job Buttons -->
+            <div class="grid grid-cols-4 gap-2 md:gap-4 mb-6">
+                <button onclick="selectCharacter('warrior')" id="btn-warrior" class="select-job-btn py-3 px-1 rounded-lg border-2 border-gray-700 bg-[#1b212f] text-center hover:bg-[#252d40] transition duration-200">
+                    <i class="fa-solid fa-shield-halved text-blue-400 text-xl mb-1 block"></i>
+                    <span class="font-bold text-sm block">戦士</span>
+                </button>
+                <button onclick="selectCharacter('knight')" id="btn-knight" class="select-job-btn py-3 px-1 rounded-lg border-2 border-gray-700 bg-[#1b212f] text-center hover:bg-[#252d40] transition duration-200">
+                    <i class="fa-solid fa-circle-nodes text-[#e5c597] text-xl mb-1 block"></i>
+                    <span class="font-bold text-sm block">騎士</span>
+                </button>
+                <button onclick="selectCharacter('assassin')" id="btn-assassin" class="select-job-btn py-3 px-1 rounded-lg border-2 border-gray-700 bg-[#1b212f] text-center hover:bg-[#252d40] transition duration-200">
+                    <i class="fa-solid fa-wand-sparkles text-purple-400 text-xl mb-1 block"></i>
+                    <span class="font-bold text-sm block">暗殺者</span>
+                </button>
+                <button onclick="selectCharacter('berserker')" id="btn-berserker" class="select-job-btn py-3 px-1 rounded-lg border-2 border-gray-700 bg-[#1b212f] text-center hover:bg-[#252d40] transition duration-200">
+                    <i class="fa-solid fa-gavel text-red-500 text-xl mb-1 block"></i>
+                    <span class="font-bold text-sm block">狂戦士</span>
+                </button>
+            </div>
+
+            <!-- Dynamic Character Display Area -->
+            <div class="bg-[#1b212f] rounded-xl border border-gray-700/60 p-6 flex flex-col items-center">
+                
+                <!-- 1. Character Name (TOP) -->
+                <div class="text-center mb-4">
+                    <h3 id="select-name" class="text-2xl md:text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-white via-gray-200 to-gray-400">---</h3>
+                    <p id="select-desc" class="text-amber-400/80 text-xs mt-1">---</p>
+                </div>
+
+                <!-- 2. Character Image (MIDDLE) -->
+                <div class="w-48 h-48 md:w-56 md:h-56 rounded-full overflow-hidden border-4 border-[#c5a880] shadow-xl bg-[#141822] mb-6 flex items-center justify-center">
+                    <img id="select-img" src="" alt="Character" class="w-full h-full object-cover transition-opacity duration-300">
+                </div>
+
+                <!-- 3. Status Display (BOTTOM) -->
+                <div class="w-full max-w-md grid grid-cols-2 gap-4 text-sm bg-[#141822]/80 p-4 rounded-lg border border-gray-800">
+                    <div class="flex items-center justify-between border-b border-gray-800 pb-2">
+                        <span class="text-gray-400"><i class="fa-solid fa-heart text-red-500 mr-2"></i>体力 (HP)</span>
+                        <span id="select-hp" class="font-black text-white text-base">0</span>
+                    </div>
+                    <div class="flex items-center justify-between border-b border-gray-800 pb-2">
+                        <span class="text-gray-400"><i class="fa-solid fa-hand-fist text-orange-400 mr-2"></i>筋力 (STR)</span>
+                        <span id="select-str" class="font-black text-white text-base">0</span>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span class="text-gray-400"><i class="fa-solid fa-shield text-blue-400 mr-2"></i>防御力 (DEF)</span>
+                        <span id="select-def" class="font-black text-white text-base">0</span>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span class="text-gray-400"><i class="fa-solid fa-bolt text-yellow-400 mr-2"></i>俊敏力 (AGI)</span>
+                        <span id="select-agi" class="font-black text-white text-base">0</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Start Game Button -->
+            <div class="text-center mt-6">
+                <button onclick="startGame()" class="gold-border text-[#141822] bg-gradient-to-r from-[#ffd8a8] via-[#e5c597] to-[#c5a880] font-black text-lg px-10 py-3 rounded-full shadow-lg transition duration-200 transform hover:scale-105 active:scale-95 gold-glow">
+                    このキャラクターで旅立つ
+                </button>
+            </div>
+        </div>
+
+        <!-- ==================== 3. BATTLE SCREEN ==================== -->
+        <div id="screen-battle" class="hidden fade-in">
+            <!-- Stage Status Header -->
+            <div class="flex items-center justify-between border-b border-gray-800 pb-4 mb-4">
+                <span class="text-sm font-bold text-gray-400 flex items-center gap-2">
+                    <i class="fa-solid fa-map-location-dot"></i> QUEST STAGE
+                </span>
+                <span id="battle-stage-num" class="font-black text-xl text-[#e5c597] tracking-wider">STAGE 1 / 5</span>
+            </div>
+
+            <!-- Fighter Grid (Player vs Enemy) -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                
+                <!-- Player Side -->
+                <div id="player-card" class="bg-[#1b212f] rounded-xl p-4 border border-blue-900/30 relative">
+                    <!-- Damage popup anchor container -->
+                    <div id="player-damage-container" class="absolute inset-0 pointer-events-none z-30 flex items-center justify-center"></div>
+
+                    <div class="absolute top-2 right-2 bg-blue-600/20 text-blue-400 px-2 py-0.5 rounded text-xs font-bold">PLAYER</div>
+                    <div class="flex items-center gap-3 mb-3">
+                        <img id="battle-p-img" src="" alt="Player" class="w-16 h-16 rounded-full border-2 border-blue-400 object-cover bg-slate-800">
+                        <div class="flex-1">
+                            <div class="flex items-center justify-between">
+                                <h4 id="battle-p-name" class="font-bold text-lg text-white">戦士</h4>
+                                <span id="battle-p-level" class="text-xs font-black px-2 py-0.5 bg-amber-500/20 text-amber-300 rounded">Lv.1</span>
+                            </div>
+                            <!-- HP Bar -->
+                            <div class="w-full bg-black/40 h-4 rounded-full overflow-hidden mt-1 relative flex items-center justify-center">
+                                <div id="battle-p-hp-bar" class="absolute top-0 left-0 h-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-300" style="width: 100%;"></div>
+                                <span id="battle-p-hp-text" class="relative z-10 text-[10px] font-black text-white">100 / 100</span>
+                            </div>
+                            <!-- EXP Bar -->
+                            <div class="w-full bg-black/50 h-1.5 rounded-full overflow-hidden mt-1 relative flex items-center">
+                                <div id="battle-p-exp-bar" class="h-full bg-yellow-400 transition-all duration-300" style="width: 0%;"></div>
+                            </div>
+                            <span id="battle-p-exp-text" class="text-[9px] text-gray-500 font-bold block mt-0.5 text-right">EXP: 0/100</span>
+                        </div>
+                    </div>
+                    <!-- Mini Stats Grid -->
+                    <div class="grid grid-cols-3 gap-1 text-[11px] text-center bg-black/20 p-2 rounded">
+                        <div><span class="text-orange-400 block font-bold">筋力</span><span id="battle-p-str" class="text-white font-bold">12</span></div>
+                        <div><span class="text-blue-400 block font-bold">防御</span><span id="battle-p-def" class="text-white font-bold">5</span></div>
+                        <div><span class="text-yellow-400 block font-bold">俊敏</span><span id="battle-p-agi" class="text-white font-bold">8</span></div>
+                    </div>
+                </div>
+
+                <!-- Enemy Side -->
+                <div id="enemy-card" class="bg-[#1b212f] rounded-xl p-4 border border-red-900/30 relative">
+                    <!-- Damage popup anchor container -->
+                    <div id="enemy-damage-container" class="absolute inset-0 pointer-events-none z-30 flex items-center justify-center"></div>
+
+                    <div class="absolute top-2 right-2 bg-red-600/20 text-red-400 px-2 py-0.5 rounded text-xs font-bold">ENEMY</div>
+                    <div class="flex items-center gap-3 mb-3 text-right flex-row-reverse">
+                        <img id="battle-e-img" src="" alt="Enemy" class="w-16 h-16 rounded-full border-2 border-red-400 object-cover bg-slate-800">
+                        <div class="flex-1">
+                            <h4 id="battle-e-name" class="font-bold text-lg text-white">スライム</h4>
+                            <!-- HP Bar -->
+                            <div class="w-full bg-black/40 h-4 rounded-full overflow-hidden mt-1 relative flex items-center justify-center">
+                                <div id="battle-e-hp-bar" class="absolute top-0 left-0 h-full bg-gradient-to-r from-rose-600 to-orange-500 transition-all duration-300" style="width: 100%;"></div>
+                                <span id="battle-e-hp-text" class="relative z-10 text-[10px] font-black text-white">50 / 50</span>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- Mini Stats Grid -->
+                    <div class="grid grid-cols-3 gap-1 text-[11px] text-center bg-black/20 p-2 rounded">
+                        <div><span class="text-orange-400 block font-bold">筋力</span><span id="battle-e-str" class="text-white font-bold">6</span></div>
+                        <div><span class="text-blue-400 block font-bold">防御</span><span id="battle-e-def" class="text-white font-bold">2</span></div>
+                        <div><span class="text-yellow-400 block font-bold">俊敏</span><span id="battle-e-agi" class="text-white font-bold">5</span></div>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Log & Dice Interaction Area -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+                <!-- Log Console (Left-Center 2/3 wide on desktop) -->
+                <div class="md:col-span-2 flex flex-col h-56 bg-[#0f121a] rounded-xl border border-gray-800 p-4">
+                    <span class="text-xs font-black text-gray-500 tracking-wider uppercase mb-2"><i class="fa-solid fa-receipt mr-1"></i> バトルログ</span>
+                    <div id="battle-logs" class="flex-1 overflow-y-auto space-y-1.5 pr-2 custom-scroll text-sm leading-relaxed">
+                        <div class="text-green-400 font-bold">クエストが開始された！</div>
+                    </div>
+                </div>
+
+                <!-- Interactive Dice Area (Right 1/3 wide) -->
+                <div class="flex flex-col items-center justify-center bg-[#1b212f]/40 rounded-xl border border-gray-800 p-4 relative">
+                    <span class="text-xs font-black text-gray-400 tracking-wider absolute top-3 left-4">DICE FORCE</span>
+                    
+                    <div class="my-3 flex items-center justify-center">
+                        <!-- Dice Visual -->
+                        <div id="dice-visual" class="w-20 h-20 bg-gradient-to-br from-white to-gray-200 border-4 border-[#c5a880] rounded-2xl flex items-center justify-center shadow-xl text-4xl text-[#141822] font-black transition-transform duration-200">
+                            ⚀
+                        </div>
+                    </div>
+
+                    <div id="dice-value-bubble" class="bg-[#ffd8a8] text-[#141822] font-black text-xs px-3 py-1 rounded-full opacity-0 scale-95 transition-all duration-300">
+                        出目: <span id="dice-result-num">-</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Player Commands Area -->
+            <div class="bg-[#1b212f] rounded-xl border border-gray-800 p-4">
+                <p class="text-center text-xs font-bold text-gray-400 mb-3 tracking-widest uppercase">コマンドを選択してください</p>
+                
+                <div class="grid grid-cols-3 gap-3">
+                    <!-- ROLL DICE BUTTON (Main Action) -->
+                    <button id="cmd-attack" onclick="playerAction('attack')" class="py-4 rounded-xl font-bold border-2 border-emerald-500/30 bg-gradient-to-b from-emerald-600 to-emerald-700 text-white shadow-lg shadow-emerald-950/20 hover:brightness-110 active:scale-95 transition flex flex-col items-center justify-center gap-1">
+                        <i class="fa-solid fa-dice text-2xl"></i>
+                        <span class="text-sm">サイコロを振る</span>
+                    </button>
+
+                    <!-- SPECIAL SKILL (1x limit) -->
+                    <button id="cmd-special" onclick="playerAction('special')" class="py-4 rounded-xl font-bold border-2 border-rose-500/30 bg-gradient-to-b from-rose-600 to-rose-700 text-white shadow-lg shadow-rose-950/20 hover:brightness-110 active:scale-95 transition flex flex-col items-center justify-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed">
+                        <i class="fa-solid fa-bolt-lightning text-2xl text-yellow-300"></i>
+                        <span class="text-sm">必殺技 <span class="text-xs block text-yellow-300">(2倍・1回限)</span></span>
+                    </button>
+
+                    <!-- HEAL DRINK (1x limit) -->
+                    <button id="cmd-heal" onclick="playerAction('heal')" class="py-4 rounded-xl font-bold border-2 border-blue-500/30 bg-gradient-to-b from-blue-600 to-blue-700 text-white shadow-lg shadow-blue-950/20 hover:brightness-110 active:scale-95 transition flex flex-col items-center justify-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed">
+                        <i class="fa-solid fa-flask-vitrum text-2xl text-cyan-300"></i>
+                        <span class="text-sm">回復薬 <span class="text-xs block text-cyan-300">(HP回復・1回限)</span></span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== 4. GAME OVER SCREEN ==================== -->
+        <div id="screen-gameover" class="hidden text-center py-12 fade-in">
+            <div class="text-red-500 text-7xl mb-6">
+                <i class="fa-solid fa-skull-crossbones"></i>
+            </div>
+            <h1 class="text-4xl md:text-5xl font-black text-red-500 mb-4 tracking-widest">
+                GAME OVER
+            </h1>
+            <p class="text-gray-400 mb-8 max-w-md mx-auto">無念、敵の猛攻の前にあなたの体力は尽きてしまった……。</p>
+            
+            <button onclick="changeScreen('screen-select')" class="gold-border text-[#141822] bg-gradient-to-r from-red-400 to-orange-500 font-black text-lg px-12 py-4 rounded-full shadow-lg transition duration-300 hover:brightness-110">
+                最初からやり直す
+            </button>
+        </div>
+
+        <!-- ==================== 5. GAME CLEAR SCREEN ==================== -->
+        <div id="screen-gameclear" class="hidden text-center py-12 fade-in">
+            <div class="text-[#ffd8a8] text-7xl mb-6">
+                <i class="fa-solid fa-crown"></i>
+            </div>
+            <h1 class="text-4xl md:text-5xl font-black rpg-title text-transparent bg-clip-text bg-gradient-to-r from-[#ffd8a8] via-[#e5c597] to-[#c5a880] mb-4 tracking-widest">
+                ALL STAGES CLEAR!
+            </h1>
+            <p class="text-gray-300 mb-2">おめでとうございます！</p>
+            <p class="text-amber-400/80 mb-8 font-bold">5人の強敵すべてをなぎ払い、最強の伝説が今確立された！</p>
+            
+            <button onclick="changeScreen('screen-start')" class="gold-border text-[#141822] bg-gradient-to-r from-[#ffd8a8] via-[#e5c597] to-[#c5a880] font-black text-lg px-12 py-4 rounded-full shadow-lg transition duration-300 hover:brightness-110">
+                タイトルへ戻る
+            </button>
+        </div>
+
+    </div>
+
+    <!-- SOUND & SYSTEM LOGIC -->
+    <script>
+        // ==================== Web Audio API Sound System ====================
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        let isMuted = false;
+
+        function playSound(type) {
+            if (isMuted) return;
+
+            // Ensure AudioContext is resumed (browser safety precaution)
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+
+            switch (type) {
+                case 'dice':
+                    // Short light rattling click noise
+                    for (let i = 0; i < 3; i++) {
+                        setTimeout(() => {
+                            let osc = audioCtx.createOscillator();
+                            let gain = audioCtx.createGain();
+                            osc.type = 'triangle';
+                            osc.frequency.setValueAtTime(300 + Math.random() * 600, audioCtx.currentTime);
+                            gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+                            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.05);
+                            osc.connect(gain);
+                            gain.connect(audioCtx.destination);
+                            osc.start();
+                            osc.stop(audioCtx.currentTime + 0.05);
+                        }, i * 70);
+                    }
+                    break;
+
+                case 'attack':
+                    // Swoosh / sword slice noise
+                    {
+                        let bufferSize = audioCtx.sampleRate * 0.12;
+                        let buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+                        let data = buffer.getChannelData(0);
+                        for (let i = 0; i < bufferSize; i++) {
+                            data[i] = Math.random() * 2 - 1;
+                        }
+                        let noise = audioCtx.createBufferSource();
+                        noise.buffer = buffer;
+
+                        let filter = audioCtx.createBiquadFilter();
+                        filter.type = 'bandpass';
+                        filter.frequency.setValueAtTime(1000, audioCtx.currentTime);
+                        filter.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.12);
+
+                        let gain = audioCtx.createGain();
+                        gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+                        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.12);
+
+                        noise.connect(filter);
+                        filter.connect(gain);
+                        gain.connect(audioCtx.destination);
+                        noise.start();
+                    }
+                    break;
+
+                case 'critical':
+                    // High metallic ping + deep booming slash
+                    {
+                        // Metallic high frequency
+                        let osc1 = audioCtx.createOscillator();
+                        let gain1 = audioCtx.createGain();
+                        osc1.type = 'sawtooth';
+                        osc1.frequency.setValueAtTime(1200, audioCtx.currentTime);
+                        osc1.frequency.exponentialRampToValueAtTime(150, audioCtx.currentTime + 0.4);
+                        gain1.gain.setValueAtTime(0.2, audioCtx.currentTime);
+                        gain1.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.4);
+                        osc1.connect(gain1);
+                        gain1.connect(audioCtx.destination);
+                        osc1.start();
+                        osc1.stop(audioCtx.currentTime + 0.4);
+
+                        // Booming feedback
+                        let osc2 = audioCtx.createOscillator();
+                        let gain2 = audioCtx.createGain();
+                        osc2.type = 'sine';
+                        osc2.frequency.setValueAtTime(180, audioCtx.currentTime);
+                        osc2.frequency.linearRampToValueAtTime(40, audioCtx.currentTime + 0.35);
+                        gain2.gain.setValueAtTime(0.3, audioCtx.currentTime);
+                        gain2.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.4);
+                        osc2.connect(gain2);
+                        gain2.connect(audioCtx.destination);
+                        osc2.start();
+                        osc2.stop(audioCtx.currentTime + 0.4);
+                    }
+                    break;
+
+                case 'fumble':
+                    // Funny sliding downward cartoony slide
+                    {
+                        let osc = audioCtx.createOscillator();
+                        let gain = audioCtx.createGain();
+                        osc.type = 'sawtooth';
+                        osc.frequency.setValueAtTime(250, audioCtx.currentTime);
+                        osc.frequency.linearRampToValueAtTime(80, audioCtx.currentTime + 0.5);
+                        gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+                        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+                        osc.connect(gain);
+                        gain.connect(audioCtx.destination);
+                        osc.start();
+                        osc.stop(audioCtx.currentTime + 0.5);
+                    }
+                    break;
+
+                case 'heal':
+                    // Sparkling healing magic arpeggio upward
+                    {
+                        let notes = [261.63, 329.63, 392.00, 523.25, 659.25, 783.99, 1046.50]; // C Major
+                        notes.forEach((freq, idx) => {
+                            setTimeout(() => {
+                                let osc = audioCtx.createOscillator();
+                                let gain = audioCtx.createGain();
+                                osc.type = 'sine';
+                                osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+                                gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+                                gain.gain.exponentialRampToValueAtTime(0.005, audioCtx.currentTime + 0.25);
+                                osc.connect(gain);
+                                gain.connect(audioCtx.destination);
+                                osc.start();
+                                osc.stop(audioCtx.currentTime + 0.25);
+                            }, idx * 60);
+                        });
+                    }
+                    break;
+
+                case 'win':
+                    // Heroic victory fanfare
+                    {
+                        let melody = [
+                            {f: 523.25, d: 150}, // C5
+                            {f: 523.25, d: 150}, // C5
+                            {f: 523.25, d: 150}, // C5
+                            {f: 523.25, d: 350}, // C5
+                            {f: 415.30, d: 350}, // G#4
+                            {f: 466.16, d: 350}, // A#4
+                            {f: 523.25, d: 600}  // C5
+                        ];
+                        let accumulatedTime = 0;
+                        melody.forEach((note) => {
+                            setTimeout(() => {
+                                let osc = audioCtx.createOscillator();
+                                let gain = audioCtx.createGain();
+                                osc.type = 'triangle';
+                                osc.frequency.setValueAtTime(note.f, audioCtx.currentTime);
+                                gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+                                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + (note.d / 1000));
+                                osc.connect(gain);
+                                gain.connect(audioCtx.destination);
+                                osc.start();
+                                osc.stop(audioCtx.currentTime + (note.d / 1000));
+                            }, accumulatedTime);
+                            accumulatedTime += note.d;
+                        });
+                    }
+                    break;
+
+                case 'lose':
+                    // Sad downward doom theme
+                    {
+                        let melody = [
+                            {f: 220.00, d: 300}, // A3
+                            {f: 207.65, d: 300}, // G#3
+                            {f: 196.00, d: 300}, // G3
+                            {f: 174.61, d: 600}  // F3
+                        ];
+                        let accumulatedTime = 0;
+                        melody.forEach((note) => {
+                            setTimeout(() => {
+                                let osc = audioCtx.createOscillator();
+                                let gain = audioCtx.createGain();
+                                osc.type = 'sawtooth';
+                                osc.frequency.setValueAtTime(note.f, audioCtx.currentTime);
+                                gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+                                gain.gain.exponentialRampToValueAtTime(0.005, audioCtx.currentTime + (note.d / 1000));
+                                osc.connect(gain);
+                                gain.connect(audioCtx.destination);
+                                osc.start();
+                                osc.stop(audioCtx.currentTime + (note.d / 1000));
+                            }, accumulatedTime);
+                            accumulatedTime += note.d;
+                        });
+                    }
+                    break;
+            }
+        }
+
+        function toggleMute() {
+            isMuted = !isMuted;
+            const icon = document.getElementById('mute-icon');
+            if (isMuted) {
+                icon.className = 'fa-solid fa-volume-xmark text-red-400';
+            } else {
+                icon.className = 'fa-solid fa-volume-high text-lg';
+                playSound('dice'); // Quick audio check
+            }
+        }
+
+
+        // ==================== RPG GAME CODE DATA ====================
+        // ※「img/〜.png」の部分をお手持ちの画像パス、またはネット上の画像URL(https://...)に書き換えてください。
+        const CHARACTERS = {
+            warrior: {
+                id: 'warrior',
+                name: '戦士 (ウォリアー)',
+                desc: '攻守のバランスに長けたオールラウンダー。優れた耐久と攻撃力を持つ。',
+                hp: 100, maxHp: 100, str: 12, def: 5, agi: 8,
+                img: 'img/warrior.png' 
+            },
+            knight: {
+                id: 'knight',
+                name: '騎士 (ナイト)',
+                desc: '圧倒的な体力と強固な盾で相手を消耗させる。まさに鉄壁の守護者。',
+                hp: 140, maxHp: 140, str: 8, def: 10, agi: 4,
+                img: 'img/knight.png' 
+            },
+            assassin: {
+                id: 'assassin',
+                name: '暗殺者 (アサシン)',
+                desc: '極めて高い俊敏力。鋭い刃で、常に相手より先に致命的な一撃を狙う。',
+                hp: 80, maxHp: 80, str: 10, def: 4, agi: 16,
+                img: 'img/assassin.png' 
+            },
+            berserker: {
+                id: 'berserker',
+                name: '狂戦士 (バーサーカー)',
+                desc: '防御を完全に捨て、筋力を限界まで高めた一撃特化型。リスキーな猛攻が武器。',
+                hp: 90, maxHp: 90, str: 16, def: 2, agi: 6,
+                img: 'img/berserker.png' 
+            }
+        };
+
+        const ENEMIES = [
+            {
+                name: 'スライム', stage: 1,
+                hp: 50, maxHp: 50, str: 6, def: 2, agi: 5, expPrize: 40,
+                img: 'img/slime.png' 
+            },
+            {
+                name: 'ゴブリン', stage: 2,
+                hp: 70, maxHp: 70, str: 8, def: 4, agi: 10, expPrize: 50,
+                img: 'img/goblin.png' 
+            },
+            {
+                name: 'オーク', stage: 3,
+                hp: 100, maxHp: 100, str: 12, def: 6, agi: 6, expPrize: 60,
+                img: 'img/orc.png' 
+            },
+            {
+                name: 'ストーンゴーレム', stage: 4,
+                hp: 120, maxHp: 120, str: 10, def: 12, agi: 4, expPrize: 80,
+                img: 'img/golem.png' 
+            },
+            {
+                name: 'レッドドラゴン', stage: 5,
+                hp: 180, maxHp: 180, str: 15, def: 10, agi: 12, expPrize: 100,
+                img: 'img/dragon.png' 
+            }
+        ];
+
+        // 2. STATE MANAGER
+        let selectedJob = 'warrior'; 
+        let player = {};             
+        let currentStageIndex = 0;   
+        let enemy = {};              
+        
+        // Progression system
+        let playerLevel = 1;
+        let playerExp = 0;
+        let nextLevelExp = 100;
+        let didLevelUpThisWin = false;
+
+        // Battle-specific limits 
+        let playerHealUsed = false;
+        let playerSpecialUsed = false;
+        let isInitiativeDecided = false;
+        let isPlayerTurn = false;
+        let isProcessing = false;   
+        let nextActionCallback = null; // Storing state for after overlays close
+
+        const DICE_FACES = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+
+        window.onload = function() {
+            selectCharacter('warrior');
+        };
+
+        function changeScreen(screenId) {
+            document.getElementById('screen-start').classList.add('hidden');
+            document.getElementById('screen-select').classList.add('hidden');
+            document.getElementById('screen-battle').classList.add('hidden');
+            document.getElementById('screen-gameover').classList.add('hidden');
+            document.getElementById('screen-gameclear').classList.add('hidden');
+            document.getElementById('combat-overlay').classList.add('hidden');
+
+            document.getElementById(screenId).classList.remove('hidden');
+
+            if (screenId === 'screen-start') {
+                currentStageIndex = 0;
+                playerLevel = 1;
+                playerExp = 0;
+            }
+        }
+
+        function selectCharacter(jobKey) {
+            selectedJob = jobKey;
+            
+            document.querySelectorAll('.select-job-btn').forEach(btn => {
+                btn.classList.remove('border-[#c5a880]', 'bg-[#252d40]', 'shadow-[0_0_10px_rgba(197,168,128,0.2)]');
+                btn.classList.add('border-gray-700', 'bg-[#1b212f]');
+            });
+
+            const activeBtn = document.getElementById(`btn-${jobKey}`);
+            activeBtn.classList.remove('border-gray-700', 'bg-[#1b212f]');
+            activeBtn.classList.add('border-[#c5a880]', 'bg-[#252d40]', 'shadow-[0_0_10px_rgba(197,168,128,0.2)]');
+
+            const data = CHARACTERS[jobKey];
+            document.getElementById('select-name').innerText = data.name;
+            document.getElementById('select-desc').innerText = data.desc;
+            document.getElementById('select-hp').innerText = data.hp;
+            document.getElementById('select-str').innerText = data.str;
+            document.getElementById('select-def').innerText = data.def;
+            document.getElementById('select-agi').innerText = data.agi;
+            
+            const selectImg = document.getElementById('select-img');
+            selectImg.style.opacity = 0;
+            setTimeout(() => {
+                selectImg.src = data.img;
+                selectImg.style.opacity = 1;
+            }, 100);
+        }
+
+        function startGame() {
+            const baseChar = CHARACTERS[selectedJob];
+            player = { ...baseChar };
+            playerLevel = 1;
+            playerExp = 0;
+            nextLevelExp = 100;
+            currentStageIndex = 0;
+            
+            initiateStageBattle(currentStageIndex);
+            changeScreen('screen-battle');
+        }
+
+        function initiateStageBattle(stageIndex) {
+            enemy = { ...ENEMIES[stageIndex] };
+
+            // Recover to current maxHp on stage start
+            player.hp = player.maxHp;
+
+            playerHealUsed = false;
+            playerSpecialUsed = false;
+            isProcessing = false;
+            
+            updateCommandButtons();
+
+            const logsDiv = document.getElementById('battle-logs');
+            logsDiv.innerHTML = `<div class="text-blue-400 font-bold border-b border-gray-800 pb-1 mb-2">⚔️ STAGE ${stageIndex + 1} : vs ${enemy.name} ! ⚔️</div>`;
+
+            // Draw player elements
+            document.getElementById('battle-p-img').src = player.img;
+            document.getElementById('battle-p-name').innerText = player.name;
+            document.getElementById('battle-p-str').innerText = player.str;
+            document.getElementById('battle-p-def').innerText = player.def;
+            document.getElementById('battle-p-agi').innerText = player.agi;
+
+            // Draw enemy elements
+            document.getElementById('battle-e-img').src = enemy.img;
+            document.getElementById('battle-e-name').innerText = enemy.name;
+            document.getElementById('battle-e-str').innerText = enemy.str;
+            document.getElementById('battle-e-def').innerText = enemy.def;
+            document.getElementById('battle-e-agi').innerText = enemy.agi;
+
+            document.getElementById('battle-stage-num').innerText = `STAGE ${stageIndex + 1} / 5`;
+
+            updateHPBars();
+            updateExpBar();
+
+            addLog(`<i class="fa-solid fa-arrows-spin mr-1"></i> 先攻後攻の決定中...`);
+            isInitiativeDecided = true;
+            
+            setTimeout(() => {
+                if (player.agi >= enemy.agi) {
+                    isPlayerTurn = true;
+                    addLog(`<span class="text-emerald-400 font-bold">先攻：あなた</span> （俊敏力: あなた ${player.agi} vs 敵 ${enemy.agi}）`);
+                } else {
+                    isPlayerTurn = false;
+                    addLog(`<span class="text-rose-400 font-bold">先攻：敵 (${enemy.name})</span> （俊敏力: あなた ${player.agi} vs 敵 ${enemy.agi}）`);
+                }
+                
+                if (!isPlayerTurn) {
+                    disableCommands(true);
+                    setTimeout(enemyPhase, 1500);
+                } else {
+                    disableCommands(false);
+                }
+            }, 1000);
+        }
+
+        function updateHPBars() {
+            const pHPPct = Math.max(0, (player.hp / player.maxHp) * 100);
+            document.getElementById('battle-p-hp-bar').style.width = `${pHPPct}%`;
+            document.getElementById('battle-p-hp-text').innerText = `${player.hp} / ${player.maxHp}`;
+
+            const eHPPct = Math.max(0, (enemy.hp / enemy.maxHp) * 100);
+            document.getElementById('battle-e-hp-bar').style.width = `${eHPPct}%`;
+            document.getElementById('battle-e-hp-text').innerText = `${enemy.hp} / ${enemy.maxHp}`;
+        }
+
+        function updateExpBar() {
+            const expPct = Math.min(100, (playerExp / nextLevelExp) * 100);
+            document.getElementById('battle-p-exp-bar').style.width = `${expPct}%`;
+            document.getElementById('battle-p-exp-text').innerText = `EXP: ${playerExp} / ${nextLevelExp}`;
+            document.getElementById('battle-p-level').innerText = `Lv.${playerLevel}`;
+        }
+
+        function updateCommandButtons() {
+            document.getElementById('cmd-special').disabled = playerSpecialUsed;
+            document.getElementById('cmd-heal').disabled = playerHealUsed;
+        }
+
+        function disableCommands(state) {
+            document.getElementById('cmd-attack').disabled = state;
+            document.getElementById('cmd-special').disabled = state || playerSpecialUsed;
+            document.getElementById('cmd-heal').disabled = state || playerHealUsed;
+
+            if (state) {
+                document.getElementById('cmd-attack').classList.add('opacity-40');
+            } else {
+                document.getElementById('cmd-attack').classList.remove('opacity-40');
+            }
+        }
+
+        function addLog(text) {
+            const logsDiv = document.getElementById('battle-logs');
+            const item = document.createElement('div');
+            item.innerHTML = text;
+            logsDiv.appendChild(item);
+            logsDiv.scrollTop = logsDiv.scrollHeight;
+        }
+
+        // Animated Dice & sound trigger
+        function animateDice(callback) {
+            const dice = document.getElementById('dice-visual');
+            const bubble = document.getElementById('dice-value-bubble');
+            
+            dice.classList.add('dice-rolling');
+            bubble.classList.remove('opacity-100');
+            bubble.classList.add('opacity-0');
+
+            let rollCount = 0;
+            const interval = setInterval(() => {
+                const tempNum = Math.floor(Math.random() * 6) + 1;
+                dice.innerText = DICE_FACES[tempNum - 1];
+                playSound('dice');
+                rollCount++;
+                if (rollCount > 10) {
+                    clearInterval(interval);
+                    
+                    const finalRoll = Math.floor(Math.random() * 6) + 1;
+                    dice.innerText = DICE_FACES[finalRoll - 1];
+                    dice.classList.remove('dice-rolling');
+
+                    document.getElementById('dice-result-num').innerText = finalRoll;
+                    bubble.classList.remove('opacity-0');
+                    bubble.classList.add('opacity-100');
+
+                    callback(finalRoll);
+                }
+            }, 60);
+        }
+
+        // Popups and Screen Shaking
+        function showDamagePopup(isPlayerTarget, amount, isCritical, isFumble) {
+            const containerId = isPlayerTarget ? 'player-damage-container' : 'enemy-damage-container';
+            const container = document.getElementById(containerId);
+            container.innerHTML = ''; // Clear previous
+
+            const popup = document.createElement('div');
+            popup.className = 'damage-popup text-4xl font-extrabold z-40 absolute ';
+            
+            if (isCritical) {
+                popup.innerHTML = `<div class="text-[#ffdd59] scale-125 font-black text-center"><span class="text-xs block tracking-widest text-[#ff3f34] bg-yellow-400 px-1 rounded shadow-md uppercase">CRITICAL!</span>-${amount}</div>`;
+                playSound('critical');
+                shakeScreen(isPlayerTarget ? 'player-card' : 'enemy-card', true);
+            } else if (isFumble) {
+                popup.innerHTML = `<div class="text-[#ff5e57] text-center"><span class="text-xs block text-white bg-red-600 px-1 rounded uppercase">FUMBLE!</span>-${amount}</div>`;
+                playSound('fumble');
+                shakeScreen(isPlayerTarget ? 'player-card' : 'enemy-card', false);
+            } else {
+                popup.className += isPlayerTarget ? 'text-[#ff4d4d]' : 'text-yellow-100';
+                popup.innerText = `-${amount}`;
+                playSound('attack');
+                shakeScreen(isPlayerTarget ? 'player-card' : 'enemy-card', false);
+            }
+
+            container.appendChild(popup);
+            setTimeout(() => popup.remove(), 1200);
+        }
+
+        function shakeScreen(elementId, isExtreme) {
+            const element = document.getElementById(elementId);
+            element.classList.remove('shake-active');
+            void element.offsetWidth; // Trigger reflow to restart animation
+            element.classList.add('shake-active');
+            if (isExtreme) {
+                // Shake overall board if critical
+                const container = document.getElementById('game-container');
+                container.classList.remove('shake-active');
+                void container.offsetWidth;
+                container.classList.add('shake-active');
+                setTimeout(() => container.classList.remove('shake-active'), 500);
+            }
+            setTimeout(() => element.classList.remove('shake-active'), 500);
+        }
+
+
+        // ==================== PLAYER PHASE ====================
+        function playerAction(type) {
+            if (isProcessing || !isPlayerTurn) return;
+            isProcessing = true;
+            disableCommands(true);
+
+            if (type === 'heal') {
+                playerHealUsed = true;
+                const healAmt = Math.floor(player.maxHp * 0.5);
+                const prevHp = player.hp;
+                player.hp = Math.min(player.maxHp, player.hp + healAmt);
+                const actHealed = player.hp - prevHp;
+                
+                playSound('heal');
+                addLog(`<span class="text-cyan-400 font-bold">✨ 回復薬を使用した！</span>`);
+                addLog(`体力が <span class="text-green-400 font-bold">${actHealed}</span> 回復した！`);
+                updateHPBars();
+                updateCommandButtons();
+
+                // Floating healing popup
+                const pContainer = document.getElementById('player-damage-container');
+                pContainer.innerHTML = `<div class="damage-popup text-green-400 text-3xl font-black absolute">+${actHealed}</div>`;
+
+                setTimeout(() => {
+                    isPlayerTurn = false;
+                    checkBattleStatusAndProceed(enemyPhase);
+                }, 1200);
+
+            } else if (type === 'special' || type === 'attack') {
+                let multiplier = 1;
+                if (type === 'special') {
+                    playerSpecialUsed = true;
+                    multiplier = 2;
+                    addLog(`<span class="text-rose-400 font-bold">🔥 必殺技を発動！</span> 基礎攻撃力が2倍になる！`);
+                    updateCommandButtons();
+                } else {
+                    addLog(`<i class="fa-solid fa-dice mr-1 text-emerald-400"></i> あなたの通常攻撃！ダイスを振る！`);
+                }
+
+                animateDice((roll) => {
+                    setTimeout(() => {
+                        let isCrit = (roll === 6);
+                        let isFumble = (roll === 1);
+                        let damage = 0;
+
+                        if (isCrit) {
+                            // Critical: (STR * Roll) * multiplier - enemy.def
+                            const rawPower = (player.str * roll) * multiplier;
+                            damage = rawPower - enemy.def;
+                            if (damage < 1) damage = 1;
+                            addLog(`<span class="text-yellow-400 font-black">🌟 クリティカル発動！(ダイス目6)</span>`);
+                            enemy.hp = Math.max(0, enemy.hp - damage);
+                            addLog(`🎲 サイコロ: <span class="text-yellow-300 font-black text-xl">6</span> | (筋力:${player.str} × 6) ${multiplier > 1 ? '× 2' : ''} - 防御:${enemy.def}`);
+                            addLog(`<span class="text-[#ffd8a8] font-bold">${enemy.name}</span> に <span class="text-[#ffd8a8] font-black text-2xl">${damage}</span> のダメージ！`);
+                        } else if (isFumble) {
+                            // Fumble: Self recoil! No damage to enemy.
+                            damage = Math.floor(player.str / 2) || 1;
+                            player.hp = Math.max(0, player.hp - damage);
+                            addLog(`<span class="text-red-500 font-black">💥 ファンブル発生！(ダイス目1) 攻撃が不発に終わり、反動を受けた！</span>`);
+                            addLog(`自身に <span class="text-red-500 font-bold">${damage}</span> の自爆ダメージ！`);
+                        } else {
+                            // Normal: (STR + Roll) * multiplier - enemy.def
+                            const rawPower = (player.str + roll) * multiplier;
+                            damage = rawPower - enemy.def;
+                            if (damage < 1) damage = 1;
+                            enemy.hp = Math.max(0, enemy.hp - damage);
+                            addLog(`🎲 サイコロ: <span class="text-yellow-300 font-black text-base">${roll}</span> | (筋力:${player.str} + ${roll}) ${multiplier > 1 ? '× 2' : ''} - 防御:${enemy.def}`);
+                            addLog(`<span class="text-[#ffd8a8] font-bold">${enemy.name}</span> に <span class="text-red-400 font-black text-lg">${damage}</span> のダメージ！`);
+                        }
+                        
+                        // Fire visual popups
+                        if (isFumble) {
+                            showDamagePopup(true, damage, false, true); // Player takes damage
+                        } else {
+                            showDamagePopup(false, damage, isCrit, false); // Enemy takes damage
+                        }
+
+                        updateHPBars();
+
+                        isPlayerTurn = false;
+                        checkBattleStatusAndProceed(enemyPhase);
+                    }, 800);
+                });
+            }
+        }
+
+        // ==================== ENEMY PHASE ====================
+        function enemyPhase() {
+            if (isProcessing) return;
+            isProcessing = true;
+            disableCommands(true);
+
+            addLog(`<i class="fa-solid fa-bolt-lightning text-red-500 mr-1 animate-pulse"></i> ${enemy.name} の攻撃！`);
+
+            animateDice((roll) => {
+                setTimeout(() => {
+                    let isCrit = (roll === 6);
+                    let isFumble = (roll === 1);
+                    let damage = 0;
+
+                    if (isCrit) {
+                        // Critical: (STR * Roll) - player.def -> (STR * 6) - player.def
+                        const rawPower = enemy.str * roll;
+                        damage = rawPower - player.def;
+                        if (damage < 1) damage = 1;
+                        player.hp = Math.max(0, player.hp - damage);
+                        addLog(`<span class="text-[#ff3f34] font-black">💥 敵の痛恨の一撃！(ダイス目6)</span>`);
+                        addLog(`🎲 敵のサイコロ: <span class="text-red-500 font-black text-xl">6</span> | (敵筋力:${enemy.str} × 6) - あなたの防御:${player.def}`);
+                        addLog(`あなたに <span class="text-[#ff3f34] font-black text-2xl">${damage}</span> のダメージを与えた！`);
+                    } else if (isFumble) {
+                        damage = Math.floor(enemy.str / 2) || 1;
+                        enemy.hp = Math.max(0, enemy.hp - damage);
+                        addLog(`<span class="text-emerald-400 font-bold">💨 敵の大失敗！(ダイス目1) バランスを崩して自滅した！</span>`);
+                        addLog(`${enemy.name} に <span class="text-emerald-400 font-bold">${damage}</span> の反動ダメージ！`);
+                    } else {
+                        // Normal: (STR + Roll) - player.def
+                        const rawPower = enemy.str + roll;
+                        damage = rawPower - player.def;
+                        if (damage < 1) damage = 1;
+                        player.hp = Math.max(0, player.hp - damage);
+                        addLog(`🎲 敵のサイコロ: <span class="text-red-400 font-black text-base">${roll}</span> | (敵筋力:${enemy.str} + ${roll}) - あなたの防御:${player.def}`);
+                        addLog(`あなたに <span class="text-red-500 font-black text-lg">${damage}</span> のダメージを与えた！`);
+                    }
+
+                    if (isFumble) {
+                        showDamagePopup(false, damage, false, true); // Enemy hurts itself
+                    } else {
+                        showDamagePopup(true, damage, isCrit, false); // Player gets hurt
+                    }
+
+                    updateHPBars();
+
+                    isPlayerTurn = true;
+                    checkBattleStatusAndProceed(() => {
+                        isProcessing = false;
+                        disableCommands(false);
+                    });
+                }, 800);
+            });
+        }
+
+        // ==================== BATTLE RESOLUTION FLOW ====================
+        function checkBattleStatusAndProceed(nextPhaseCallback) {
+            if (enemy.hp <= 0) {
+                setTimeout(handleVictory, 1000);
+            } else if (player.hp <= 0) {
+                setTimeout(handleDefeat, 1000);
+            } else {
+                isProcessing = false;
+                nextPhaseCallback();
+            }
+        }
+
+        function handleDefeat() {
+            playSound('lose');
+            showBattleOverlay('LOSE', '無念、力尽きてしまった……', 'red', () => {
+                changeScreen('screen-gameover');
+            });
+        }
+
+        function handleVictory() {
+            playSound('win');
+            
+            // Add EXP reward
+            const expGained = enemy.expPrize;
+            playerExp += expGained;
+            addLog(`<span class="text-yellow-400 font-bold">💎 経験値を ${expGained} 獲得した！</span>`);
+
+            didLevelUpThisWin = false;
+            let statusUpgrades = '';
+            
+            // Handle multiple level ups if possible
+            if (playerExp >= nextLevelExp) {
+                playerLevel++;
+                playerExp -= nextLevelExp;
+                nextLevelExp = Math.floor(nextLevelExp * 1.2); // Exp curve scaling
+                didLevelUpThisWin = true;
+
+                // Level up stat growths depending on character archetype
+                let hpGrowth = 15;
+                let strGrowth = 2;
+                let defGrowth = 1;
+                let agiGrowth = 1;
+
+                if (player.id === 'knight') {
+                    hpGrowth = 25; defGrowth = 2;
+                } else if (player.id === 'berserker') {
+                    strGrowth = 4; hpGrowth = 10; defGrowth = 0;
+                } else if (player.id === 'assassin') {
+                    agiGrowth = 3; strGrowth = 2; hpGrowth = 8;
+                }
+
+                // Apply updates
+                player.maxHp += hpGrowth;
+                player.str += strGrowth;
+                player.def += defGrowth;
+                player.agi += agiGrowth;
+                player.hp = player.maxHp; // Heal fully
+
+                statusUpgrades = `最大HP +${hpGrowth} / 筋力 +${strGrowth} / 防御 +${defGrowth} / 俊敏 +${agiGrowth}`;
+            }
+
+            updateExpBar();
+
+            const subtitleText = didLevelUpThisWin 
+                ? `${enemy.name}を讨伐！\n成長ステータス: [ ${statusUpgrades} ]`
+                : `${enemy.name}を讨伐した！`;
+
+            showBattleOverlay('WIN', subtitleText, 'gold', () => {
+                currentStageIndex++;
+                if (currentStageIndex >= ENEMIES.length) {
+                    changeScreen('screen-gameclear');
+                } else {
+                    initiateStageBattle(currentStageIndex);
+                }
+            });
+        }
+
+        // Overlay utility
+        function showBattleOverlay(title, subtitle, theme, proceedCallback) {
+            const overlay = document.getElementById('combat-overlay');
+            const oTitle = document.getElementById('overlay-title');
+            const oSubtitle = document.getElementById('overlay-subtitle');
+            const lvNotice = document.getElementById('levelup-notice');
+            const oContent = document.getElementById('overlay-content');
+
+            oTitle.innerText = title;
+            oSubtitle.innerText = subtitle;
+            nextActionCallback = proceedCallback;
+
+            // Theme customization
+            if (theme === 'red') {
+                oTitle.className = "text-7xl md:text-9xl font-black tracking-widest mb-4 text-red-500";
+                lvNotice.classList.add('hidden');
+            } else {
+                oTitle.className = "text-7xl md:text-9xl font-black tracking-widest mb-4 text-transparent bg-clip-text bg-gradient-to-r from-[#ffd8a8] via-[#e5c597] to-[#c5a880] levelup-text";
+                if (didLevelUpThisWin) {
+                    lvNotice.classList.remove('hidden');
+                } else {
+                    lvNotice.classList.add('hidden');
+                }
+            }
+
+            overlay.classList.remove('hidden');
+            oContent.className = "text-center scale-90 transition-transform duration-500";
+            setTimeout(() => {
+                oContent.className = "text-center scale-100 transition-transform duration-500";
+            }, 50);
+        }
+
+        function closeOverlayAndProceed() {
+            document.getElementById('combat-overlay').classList.add('hidden');
+            if (nextActionCallback) {
+                nextActionCallback();
+                nextActionCallback = null;
+            }
+        }
+    </script>
+</body>
+</html>

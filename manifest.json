@@ -1,0 +1,18 @@
+{
+  "name": "DICE FANTASY RPG",
+  "short_name": "DiceRPG",
+  "description": "サイコロを振って戦うファンタジーRPGゲーム",
+  "start_url": "index.html",
+  "display": "standalone",
+  "background_color": "#1a1a1a",
+  "theme_color": "#2d3748",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "img/icon.png",
+      "sizes": "192x192 512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
